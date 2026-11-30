@@ -31,16 +31,16 @@ select
   p.name,
   p.category,
   p.unit,
-  p.unit_price,
   p.low_stock_threshold,
-  p.supplier_id,
-  s.name                as supplier_name,
   coalesce(m.qty, 0)::integer as quantity,
   case
     when coalesce(m.qty, 0) <= 0 then 'out_of_stock'
     when coalesce(m.qty, 0) <= p.low_stock_threshold then 'low_stock'
     else 'in_stock'
-  end as stock_status
+  end as stock_status,
+  p.unit_price,
+  p.supplier_id,
+  s.name                as supplier_name
 from public.products p
 left join public.suppliers s on s.id = p.supplier_id
 left join lateral (

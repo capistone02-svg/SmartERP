@@ -111,7 +111,7 @@ export default function InventoryOverview() {
           </Link>
 
           <Link
-            to="/inventory/warehouses"
+            to="/inventory/warehouse"
             className="group flex items-start gap-3 rounded-lg border border-border/60 bg-muted/20 p-3 transition-colors hover:border-[#0e63a6]/50 hover:bg-muted/40"
           >
             <div className="rounded-md bg-amber-500/10 p-2 text-amber-600">
