@@ -29,13 +29,17 @@ export const EMPLOYMENT_TYPES: Option[] = [
   { value: "seasonal", label: "Seasonal" },
 ]
 
-// The standard positions - the only values the forms offer, everywhere.
-// Whether someone is a Department Head or Staff depends on their department;
-// Admin is the system administrator.
+// The standard positions HR hires and manages in departments.
+// Admin accounts are system-wide and created/managed strictly under Administration.
 export const POSITIONS: Option[] = [
-  { value: "Admin", label: "Admin" },
-  { value: "Department Head", label: "Department Head" },
   { value: "Staff", label: "Staff" },
+  { value: "Department Head", label: "Department Head" },
+]
+
+export const ALL_POSITIONS: Option[] = [
+  { value: "Staff", label: "Staff" },
+  { value: "Department Head", label: "Department Head" },
+  { value: "Admin", label: "Admin" },
 ]
 export const CIVIL_STATUSES: Option[] = [
   { value: "single", label: "Single" },

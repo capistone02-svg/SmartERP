@@ -1973,6 +1973,7 @@ declare
   v_uid    uuid;
   v_hash   text;
   v_role   text;
+  v_new_pos text;
 begin
   select * into v_caller from public.profiles where id = auth.uid();
 
@@ -1994,8 +1995,15 @@ begin
       if v_caller.role <> 'admin' then
         return jsonb_build_object('error', 'Only an administrator can create another administrator.');
       end if;
-      if p_full_name is null or btrim(p_full_name) = '' then
-        return jsonb_build_object('error', 'A name is required.');
+      
+      select * into v_emp from public.employees where employee_no = p_employee_no and deleted_at is null;
+      if v_emp.id is not null then
+        p_full_name := v_emp.first_name || ' ' || v_emp.last_name;
+        update public.employees set position = 'Admin' where id = v_emp.id;
+      else
+        if p_full_name is null or btrim(p_full_name) = '' then
+          return jsonb_build_object('error', 'A name is required for the administrator.');
+        end if;
       end if;
       p_functional_area := null;
     else
@@ -2022,7 +2030,7 @@ begin
     end if;
 
     v_uid  := gen_random_uuid();
-    v_hash := extensions.crypt(p_password, extensions.gen_salt('bf'));
+    v_hash := extensions.crypt(p_password, extensions.gen_salt('bf', 10));
 
     insert into auth.users (
       instance_id, id, aud, role, email, encrypted_password,
@@ -2059,6 +2067,47 @@ begin
     return jsonb_build_object('error', null, 'user_id', v_uid);
   end if;
 
+  if p_action = 'promote' then
+    if v_caller.role <> 'admin' then
+      return jsonb_build_object('error', 'Only administrators can promote or change user roles.');
+    end if;
+    if p_user_id is null then
+      return jsonb_build_object('error', 'No user specified.');
+    end if;
+
+    select * into v_target from public.profiles where id = p_user_id;
+    if v_target.id is null then
+      return jsonb_build_object('error', 'Target user profile not found.');
+    end if;
+
+    v_role := coalesce(p_role, 'staff');
+    if v_role = 'admin' then
+      v_new_pos := 'Admin';
+      p_functional_area := null;
+    elsif v_role = 'department_head' then
+      v_new_pos := 'Department Head';
+      p_functional_area := coalesce(p_functional_area, v_target.functional_area);
+    else
+      v_new_pos := 'Staff';
+      p_functional_area := coalesce(p_functional_area, v_target.functional_area);
+    end if;
+
+    update public.profiles
+    set role = v_role,
+        functional_area = p_functional_area,
+        updated_at = now()
+    where id = p_user_id;
+
+    if v_target.employee_no is not null then
+      update public.employees
+      set position = v_new_pos,
+          functional_area = coalesce(p_functional_area, functional_area)
+      where employee_no = v_target.employee_no;
+    end if;
+
+    return jsonb_build_object('error', null);
+  end if;
+
   if p_action = 'reset_password' then
     if p_user_id is null or p_password is null then
       return jsonb_build_object('error', 'No account was selected.');
@@ -2078,7 +2127,7 @@ begin
     end if;
 
     update auth.users
-    set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf')),
+    set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf', 10)),
         updated_at = now()
     where id = p_user_id;
 
