@@ -10,13 +10,9 @@ const TABS = [
 ]
 
 export default function HrLayout() {
-  const { can, profile } = useAuth()
+  const { can } = useAuth()
   // The Accounts tab is for the HR Head (and shown read-only to the Admin)
-  let tabs = can("user_accounts", "view") ? [...TABS, { label: "Accounts", to: "/hr/accounts" }] : TABS
-  // Sign-ins: the Head (and Admin) see the department's login activity.
-  if (profile?.role === "department_head" || profile?.role === "admin") {
-    tabs = [...tabs, { label: "Sign-ins", to: "/hr/sign-ins" }]
-  }
+  const tabs = can("user_accounts", "view") ? [...TABS, { label: "Accounts", to: "/hr/accounts" }] : TABS
   return (
     <>
       <PageHeader title="Human Resource" description="Employee files, documents, onboarding, employment history and accounts." />

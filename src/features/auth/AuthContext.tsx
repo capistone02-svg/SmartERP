@@ -13,7 +13,10 @@ import type { Action, Permission, Profile } from "@/types"
 
 // The login screen asks for an Employee ID; Supabase Auth needs an email.
 const LOGIN_DOMAIN = "erp.example.com"
-const employeeIdToEmail = (id: string) => `${id.trim().toLowerCase()}@${LOGIN_DOMAIN}`
+const employeeIdToEmail = (id: string) => {
+  const clean = id.trim().toLowerCase()
+  return clean.includes("@") ? clean : `${clean}@${LOGIN_DOMAIN}`
+}
 
 interface AuthState {
   loading: boolean
@@ -115,11 +118,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore */
     }
+    const email = employeeIdToEmail(employeeId)
     const { error } = await supabase.auth.signInWithPassword({
-      email: employeeIdToEmail(employeeId),
+      email,
       password,
     })
-    if (error) return "Invalid Employee ID or password."
+    if (error) {
+      console.error("Sign-in failed for", email, ":", error)
+      return error.message || "Invalid Employee ID or password."
+    }
     return null // profile loading and the active-account check happen in the effect above
   }, [])
 

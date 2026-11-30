@@ -256,6 +256,23 @@ create or replace trigger trg_movements_stock_guard
   after insert or update on public.inventory_movements
   for each row execute function public.fn_movements_stock_guard();
 
+-- Auto-assign supplier from product when omitted on movement
+create or replace function public.fn_movements_default_supplier() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if NEW.supplier_id is null and NEW.product_id is not null then
+    select supplier_id into NEW.supplier_id
+    from public.products
+    where id = NEW.product_id;
+  end if;
+  return NEW;
+end;
+$$;
+
+create or replace trigger trg_movements_default_supplier
+  before insert or update of product_id, supplier_id on public.inventory_movements
+  for each row execute function public.fn_movements_default_supplier();
+
 -- ----------------------------------------------------------------------------
 -- Sales and marketing
 -- ----------------------------------------------------------------------------
@@ -306,16 +323,19 @@ alter table public.inventory_movements
   on delete set null;
 
 create table if not exists public.promotions (
-  id          uuid primary key default gen_random_uuid(),
-  name        text not null,
-  description text,
-  start_date  date not null default current_date,
-  end_date    date not null default current_date,
-  status      text not null default 'planned'
-              check (status in ('planned','active','ended','cancelled')),
-  created_by  uuid references public.profiles (id),
-  created_at  timestamptz not null default now(),
-  deleted_at  timestamptz
+  id               uuid primary key default gen_random_uuid(),
+  name             text not null,
+  description      text,
+  product_id       uuid references public.products (id) on delete set null,
+  discount_percent numeric default 0 check (discount_percent >= 0 and discount_percent <= 100),
+  promo_price      numeric,
+  start_date       date not null default current_date,
+  end_date         date not null default current_date,
+  status           text not null default 'planned'
+                   check (status in ('planned','active','ended','cancelled')),
+  created_by       uuid references public.profiles (id),
+  created_at       timestamptz not null default now(),
+  deleted_at       timestamptz
 );
 
 create table if not exists public.marketing_activities (
@@ -468,23 +488,51 @@ create or replace trigger trg_service_cases_created_by before insert on public.s
   for each row execute function public.fn_set_created_by();
 
 -- Staff submissions wait for approval; Department Head / Admin records are
--- approved straight away. Explicit values (seeds) are respected.
+-- approved straight away. Cashier retail sales are completed upon transaction.
+-- Explicit values (seeds/imports) are respected.
 create or replace function public.fn_set_approval_status() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
   v_role text;
 begin
   if NEW.approval_status is null then
-    select role into v_role from public.profiles where id = auth.uid();
-    if v_role in ('department_head', 'admin') then
+    if TG_TABLE_NAME = 'sales_transactions' then
+      -- Retail POS cashier sales are completed transactions upon occurrence
       NEW.approval_status := 'approved';
     else
-      NEW.approval_status := 'pending';
+      select role into v_role from public.profiles where id = auth.uid();
+      if v_role in ('department_head', 'admin') then
+        NEW.approval_status := 'approved';
+      else
+        NEW.approval_status := 'pending';
+      end if;
     end if;
   end if;
   return NEW;
 end;
 $$;
+
+create or replace function public.fn_compute_promo_price() returns trigger
+language plpgsql as $$
+declare
+  v_price numeric;
+begin
+  if NEW.product_id is not null then
+    select unit_price into v_price from public.products where id = NEW.product_id;
+    if v_price is not null and NEW.discount_percent is not null then
+      NEW.promo_price := round(v_price * (1.0 - (NEW.discount_percent / 100.0)), 2);
+    end if;
+  else
+    NEW.promo_price := null;
+  end if;
+  return NEW;
+end;
+$$;
+
+drop trigger if exists trg_compute_promo_price on public.promotions;
+create trigger trg_compute_promo_price
+before insert or update of product_id, discount_percent on public.promotions
+for each row execute function public.fn_compute_promo_price();
 
 create or replace trigger trg_financial_entries_approval before insert on public.financial_entries
   for each row execute function public.fn_set_approval_status();
@@ -774,6 +822,7 @@ declare
   v_bal       integer;
   v_remaining integer;
   v_take      integer;
+  v_sup       uuid;
 begin
   if NEW.approval_status = 'approved' and NEW.deleted_at is null then
     if TG_OP = 'INSERT'
@@ -798,6 +847,8 @@ begin
         raise exception 'Insufficient stock for this product.';
       end if;
 
+      select supplier_id into v_sup from public.products where id = NEW.product_id;
+
       v_remaining := NEW.quantity;
       for v_wh, v_bal in
         select w.id,
@@ -817,9 +868,9 @@ begin
         if v_bal > 0 then
           v_take := least(v_bal, v_remaining);
           insert into public.inventory_movements
-            (movement_type, quantity, movement_date, warehouse_id, product_id,
+            (movement_type, quantity, movement_date, warehouse_id, product_id, supplier_id,
              reference_no, remarks, approval_status, sale_id)
-          values ('stock_out', v_take, NEW.transaction_date, v_wh, NEW.product_id,
+          values ('stock_out', v_take, NEW.transaction_date, v_wh, NEW.product_id, v_sup,
                   NEW.transaction_no, 'Stock deducted for sale ' || NEW.transaction_no,
                   'approved', NEW.id);
           v_remaining := v_remaining - v_take;
@@ -989,20 +1040,22 @@ declare
   v_email text;
   v_emp   text;
 begin
-  select email into v_email from auth.users where id = NEW.user_id;
-  v_emp := split_part(coalesce(v_email, ''), '@', 1);
-  if v_emp is null or v_emp = '' then
-    return NEW;
-  end if;
-  -- Ignore session refreshes that happen within five minutes of a sign-in.
-  if exists (
-    select 1 from public.login_logs
-    where event = 'login' and employee_no = v_emp
-      and occurred_at > now() - interval '5 minutes'
-  ) then
-    return NEW;
-  end if;
-  insert into public.login_logs (event, employee_no) values ('login', v_emp);
+  begin
+    select email into v_email from auth.users where id = NEW.user_id;
+    v_emp := split_part(coalesce(v_email, ''), '@', 1);
+    if v_emp is not null and v_emp <> '' then
+      if not exists (
+        select 1 from public.login_logs
+        where event = 'login' and employee_no = v_emp
+          and occurred_at > now() - interval '5 minutes'
+      ) then
+        insert into public.login_logs (event, employee_no) values ('login', v_emp);
+      end if;
+    end if;
+  exception when others then
+    -- Never fail session creation even if logging encounters an issue
+    null;
+  end;
   return NEW;
 end;
 $$;
@@ -1681,13 +1734,16 @@ returns table (
   movement_date  date,
   movement_type  text,
   quantity       integer,
-  product_label  text
+  product_label  text,
+  supplier_name  text
 )
 language sql stable set search_path = public as $$
   select m.id, m.reference_no, m.movement_date, m.movement_type, m.quantity,
-         p.sku || ' - ' || p.name as product_label
+         p.sku || ' - ' || p.name as product_label,
+         coalesce(s.name, 'No supplier') as supplier_name
   from public.inventory_movements m
   join public.products p on p.id = m.product_id
+  left join public.suppliers s on s.id = m.supplier_id
   where m.deleted_at is null
     and m.approval_status = 'approved'
   order by m.movement_date desc, m.created_at desc
@@ -1917,6 +1973,7 @@ declare
   v_uid    uuid;
   v_hash   text;
   v_role   text;
+  v_new_pos text;
 begin
   select * into v_caller from public.profiles where id = auth.uid();
 
@@ -1938,8 +1995,15 @@ begin
       if v_caller.role <> 'admin' then
         return jsonb_build_object('error', 'Only an administrator can create another administrator.');
       end if;
-      if p_full_name is null or btrim(p_full_name) = '' then
-        return jsonb_build_object('error', 'A name is required.');
+      
+      select * into v_emp from public.employees where employee_no = p_employee_no and deleted_at is null;
+      if v_emp.id is not null then
+        p_full_name := v_emp.first_name || ' ' || v_emp.last_name;
+        update public.employees set position = 'Admin' where id = v_emp.id;
+      else
+        if p_full_name is null or btrim(p_full_name) = '' then
+          return jsonb_build_object('error', 'A name is required for the administrator.');
+        end if;
       end if;
       p_functional_area := null;
     else
@@ -1966,16 +2030,18 @@ begin
     end if;
 
     v_uid  := gen_random_uuid();
-    v_hash := extensions.crypt(p_password, extensions.gen_salt('bf'));
+    v_hash := extensions.crypt(p_password, extensions.gen_salt('bf', 10));
 
     insert into auth.users (
       instance_id, id, aud, role, email, encrypted_password,
-      email_confirmed_at,
+      email_confirmed_at, confirmation_token, recovery_token,
+      email_change_token_new, email_change, phone_change, phone_change_token,
+      email_change_token_current, reauthentication_token, email_change_confirm_status,
       raw_app_meta_data, raw_user_meta_data,
       created_at, updated_at, is_sso_user, is_anonymous
     ) values (
       '00000000-0000-0000-0000-000000000000', v_uid, 'authenticated', 'authenticated',
-      v_email, v_hash, now(),
+      v_email, v_hash, now(), '', '', '', '', '', '', '', '', 0,
       jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email')),
       jsonb_build_object('full_name', p_full_name, 'employee_no', p_employee_no),
       now(), now(), false, false
@@ -2001,6 +2067,47 @@ begin
     return jsonb_build_object('error', null, 'user_id', v_uid);
   end if;
 
+  if p_action = 'promote' then
+    if v_caller.role <> 'admin' then
+      return jsonb_build_object('error', 'Only administrators can promote or change user roles.');
+    end if;
+    if p_user_id is null then
+      return jsonb_build_object('error', 'No user specified.');
+    end if;
+
+    select * into v_target from public.profiles where id = p_user_id;
+    if v_target.id is null then
+      return jsonb_build_object('error', 'Target user profile not found.');
+    end if;
+
+    v_role := coalesce(p_role, 'staff');
+    if v_role = 'admin' then
+      v_new_pos := 'Admin';
+      p_functional_area := null;
+    elsif v_role = 'department_head' then
+      v_new_pos := 'Department Head';
+      p_functional_area := coalesce(p_functional_area, v_target.functional_area);
+    else
+      v_new_pos := 'Staff';
+      p_functional_area := coalesce(p_functional_area, v_target.functional_area);
+    end if;
+
+    update public.profiles
+    set role = v_role,
+        functional_area = p_functional_area,
+        updated_at = now()
+    where id = p_user_id;
+
+    if v_target.employee_no is not null then
+      update public.employees
+      set position = v_new_pos,
+          functional_area = coalesce(p_functional_area, functional_area)
+      where employee_no = v_target.employee_no;
+    end if;
+
+    return jsonb_build_object('error', null);
+  end if;
+
   if p_action = 'reset_password' then
     if p_user_id is null or p_password is null then
       return jsonb_build_object('error', 'No account was selected.');
@@ -2020,7 +2127,7 @@ begin
     end if;
 
     update auth.users
-    set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf')),
+    set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf', 10)),
         updated_at = now()
     where id = p_user_id;
 

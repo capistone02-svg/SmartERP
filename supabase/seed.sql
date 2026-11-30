@@ -98,12 +98,14 @@ begin
 
   insert into auth.users (
     instance_id, id, aud, role, email, encrypted_password,
-    email_confirmed_at,
+    email_confirmed_at, confirmation_token, recovery_token,
+    email_change_token_new, email_change, phone_change, phone_change_token,
+    email_change_token_current, reauthentication_token, email_change_confirm_status,
     raw_app_meta_data, raw_user_meta_data,
     created_at, updated_at, is_sso_user, is_anonymous
   ) values (
     '00000000-0000-0000-0000-000000000000', v_uid, 'authenticated', 'authenticated',
-    v_email, v_hash, now(),
+    v_email, v_hash, now(), '', '', '', '', '', '', '', '', 0,
     jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email')),
     jsonb_build_object('full_name', p_full_name, 'employee_no', p_employee_no),
     now(), now(), false, false
@@ -133,6 +135,10 @@ select public.seed_user('26-47605', 'Maria Dela Cruz',   'admin123',  'admin',  
 select public.seed_user('26-47012', 'Ramon Santos',      'head123',   'department_head', 'finance_accounting');
 select public.seed_user('26-47110', 'Liza Torres',       'head123',   'department_head', 'customer_service');
 select public.seed_user('26-47200', 'Patricia Go',       'head123',   'department_head', 'human_resources');
+select public.seed_user('26-47300', 'Roberto Gomez',     'head123',   'department_head', 'inventory_warehouse');
+select public.seed_user('26-47400', 'Elena Morales',     'head123',   'department_head', 'sales_marketing');
+select public.seed_user('26-48010', 'Teresa Ramos',      'staff123',  'staff',           'finance_accounting');
+select public.seed_user('26-48610', 'Victor Diaz',       'staff123',  'staff',           'human_resources');
 select public.seed_user('26-48200', 'Alicia Reyes',      'staff123',  'staff',           'inventory_warehouse');
 select public.seed_user('26-48310', 'Marco Santos',      'staff123',  'staff',           'customer_service');
 select public.seed_user('26-48410', 'Daniel Cruz',       'staff123',  'staff',           'sales_marketing');
@@ -155,6 +161,14 @@ select * from (values
    'Department Head',              'customer_service',   'active', date '2021-07-01'),
   ('26-47200', 'Patricia', 'Go',       'patricia.go@erp.example.com',     '+63 917 555 0104', 'Batangas City, Batangas',
    'Department Head',              'human_resources',    'active', date '2022-01-10'),
+  ('26-47300', 'Roberto',  'Gomez',    'roberto.gomez@erp.example.com',    '+63 917 555 0110', 'Ibaan, Batangas',
+   'Department Head',              'inventory_warehouse','active', date '2022-05-10'),
+  ('26-47400', 'Elena',    'Morales',  'elena.morales@erp.example.com',    '+63 917 555 0111', 'Batangas City, Batangas',
+   'Department Head',              'sales_marketing',    'active', date '2022-08-15'),
+  ('26-48010', 'Teresa',   'Ramos',    'teresa.ramos@erp.example.com',     '+63 917 555 0112', 'Lipa City, Batangas',
+   'Staff',                        'finance_accounting', 'active', date '2024-03-01'),
+  ('26-48610', 'Victor',   'Diaz',     'victor.diaz@erp.example.com',      '+63 917 555 0113', 'San Jose, Batangas',
+   'Staff',                        'human_resources',    'active', date '2024-04-15'),
   ('26-48100', 'Ben',     'Villanueva','ben.villanueva@erp.example.com',  '+63 917 555 0105', 'Taysan, Batangas',
    'Staff',                        'inventory_warehouse','active', date '2023-05-22'),
   ('26-48200', 'Alicia',  'Reyes',     'alicia.reyes@erp.example.com',    '+63 917 555 0106', 'Rosario, Batangas',
@@ -252,14 +266,14 @@ from (values
   ('stock_in',  10, date '2026-10-02', 'MAIN', 'Prime Wholesale Inc','DSK-001', 'RCPT-0002', 'Opening stock - desks'),
   ('stock_in',  50, date '2026-10-03', 'MAIN', 'Alpha Distribution', 'MSE-001', 'RCPT-0003', 'Opening stock - mice'),
   ('stock_in',   8, date '2026-10-03', 'MAIN', 'Global Traders',     'PRN-001', 'RCPT-0004', 'Opening stock - printers'),
-  ('stock_in', 100, date '2026-10-04', 'RET1','Prime Wholesale Inc','PPR-001', 'RCPT-0005', 'Opening stock - paper'),
-  ('stock_in',  20, date '2026-10-04', 'RET1','Global Traders',     'TNR-001', 'RCPT-0006', 'Opening stock - toner'),
-  ('stock_out',  5, date '2026-10-12', 'MAIN', null,                'CHR-001', 'DR-0001',    'Delivered to clients'),
-  ('stock_out',  2, date '2026-10-28', 'MAIN', null,                'DSK-001', 'DR-0002',    'Delivered to clients'),
-  ('stock_out', 12, date '2026-11-08', 'RET1', null,                'MSE-001', 'DR-0003',    'Walk-in sales'),
-  ('stock_out',  3, date '2026-11-14', 'RET1', null,                'TNR-001', 'DR-0004',    'Walk-in sales'),
-  ('stock_out', 25, date '2026-11-20', 'RET1', null,                'PPR-001', 'DR-0005',    'Bulk paper sales'),
-  ('stock_out',  6, date '2026-11-22', 'RET1', null,                'TNR-001', 'DR-0006',    'Walk-in sales')
+  ('stock_in', 100, date '2026-10-04', 'MAIN', 'Prime Wholesale Inc','PPR-001', 'RCPT-0005', 'Opening stock - paper'),
+  ('stock_in',  20, date '2026-10-04', 'MAIN', 'Global Traders',     'TNR-001', 'RCPT-0006', 'Opening stock - toner'),
+  ('stock_out',  5, date '2026-10-12', 'MAIN', 'Alpha Distribution', 'CHR-001', 'DR-0001',    'Delivered to clients'),
+  ('stock_out',  2, date '2026-10-28', 'MAIN', 'Prime Wholesale Inc','DSK-001', 'DR-0002',    'Delivered to clients'),
+  ('stock_out', 12, date '2026-11-08', 'MAIN', 'Alpha Distribution', 'MSE-001', 'DR-0003',    'Walk-in sales'),
+  ('stock_out',  3, date '2026-11-14', 'MAIN', 'Global Traders',     'TNR-001', 'DR-0004',    'Walk-in sales'),
+  ('stock_out', 25, date '2026-11-20', 'MAIN', 'Prime Wholesale Inc','PPR-001', 'DR-0005',    'Bulk paper sales'),
+  ('stock_out',  6, date '2026-11-22', 'MAIN', 'Global Traders',     'TNR-001', 'DR-0006',    'Walk-in sales')
 ) as v(movement_type, qty, m_date, wh, supplier, sku, ref, remarks)
 join public.warehouses w on w.code = v.wh
 join public.products p on p.sku = v.sku
