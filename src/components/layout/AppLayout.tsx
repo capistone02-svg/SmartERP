@@ -46,7 +46,7 @@ export function AppLayout() {
         <button onClick={() => setMobileOpen(true)} aria-label="Open menu" className="rounded-md p-2 hover:bg-white">
           <Menu className="h-5 w-5" />
         </button>
-        <img src={logo} alt="SM Store" className="h-8 w-8" />
+        <img src={logo} alt="SM Store & Market" className="h-8 w-8" />
       </div>
       {mobileOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">

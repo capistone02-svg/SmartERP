@@ -74,7 +74,7 @@ export default function LoginPage() {
           <div className="flex items-center gap-3">
             <img src={logoWhite} alt="" className="h-14 w-14" />
             <span className="text-3xl">
-              <b className="font-semibold">SM</b> <span className="font-light">Store</span>
+              <b className="font-semibold">SM</b> <span className="font-light">Store &amp; Market</span>
             </span>
           </div>
           <div>
@@ -91,7 +91,7 @@ export default function LoginPage() {
           <div className="mb-6 flex items-center justify-center gap-2 lg:hidden">
             <img src={logo} alt="" className="h-10 w-10" />
             <span className="text-xl text-[#0e63a6]">
-              <b className="font-semibold">SM</b> <span className="font-light">Store</span>
+              <b className="font-semibold">SM</b> <span className="font-light">Store &amp; Market</span>
             </span>
           </div>
           <h1 className="text-center text-xl font-bold text-black">Sign in</h1>

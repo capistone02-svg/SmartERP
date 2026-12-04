@@ -12,10 +12,10 @@ export function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavig
   return (
     <aside className="flex h-full flex-col rounded-2xl border-2 border-[#2b8ae6] bg-white p-3 shadow-md">
       <div className={cn("flex items-center gap-2 px-1 py-2", collapsed && "justify-center")}>
-        <img src={logo} alt="SM Store" className="h-9 w-9 shrink-0" />
+        <img src={logo} alt="SM Store & Market" className="h-9 w-9 shrink-0" />
         {!collapsed && (
           <span className="text-lg leading-none text-[#0e63a6]">
-            <b className="font-semibold">SM</b> <span className="font-light">Store</span>
+            <b className="font-semibold">SM</b> <span className="font-light">Store &amp; Market</span>
           </span>
         )}
       </div>
