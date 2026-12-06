@@ -173,8 +173,12 @@
 > - Looking at the Sales Dashboard, we see **integrated correlations** between active promotional campaigns (*such as the 'Holiday Sale 2026'*) and sales velocity curves.
 > - By correlating transaction dates with promotional schedules, sales directors can measure the actual efficacy of promotional channels (*Social Media vs In-store Flyers*).
 > 
-> **Approval of Special Sales & Credit Transactions:**
-> Routine cash sales recorded by Sales Staff are captured immediately, while bulk orders, high-value corporate orders, or credit terms undergo Department Head verification.
+> **Approval of Sales & End-of-Day (EOD) Daily Batch Settlement:**
+> In high-volume retail environments like SM Store & Market, cash registers log hundreds or thousands of transactions daily. If a Department Head had to approve 1,000 POS transactions one by one, operations would grind to a halt. 
+> To solve this, our system introduces **Daily Batch Settlement Approval**:
+> - Cashier POS imports are grouped by calendar day.
+> - As Sales Department Head, I can review the day’s overall totals—such as *Date: Nov 28, 2026 | 1,000 Transactions | Total Sales: ₱350,000*—and execute a single **'Approve Day’s Settlement'** action. 
+> - If an audit discrepancy is discovered (such as a register cash variance), the Head can reject the entire batch with an audit note, or switch to the **Individual Transactions** view to inspect line items row by row.
 > 
 > **Descriptive Analytics Boundaries (Subject 4):**
 > As defined in our research methodology, our analytical models focus on **descriptive analytics**—aggregating total revenue, average order value, sales volume by product, and customer transaction counts. We deliberately avoided black-box predictive machine learning models to ensure that all figures shown to store managers represent **100% auditable, verified historical data**."
