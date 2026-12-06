@@ -25,7 +25,7 @@ interface NewSale {
   customer_id: string | null
   quantity: number
   amount: number
-  approval_status: "approved"
+  approval_status: "approved" | "pending"
 }
 
 function parseCsv(input: string): string[][] {
@@ -72,7 +72,10 @@ function downloadTemplate() {
 }
 
 export function SalesImport({ onDone }: { onDone: () => void }) {
-  const { can } = useAuth()
+  const { profile, can } = useAuth()
+  const isHead = profile?.role === "department_head" || profile?.role === "admin"
+  const defaultStatus: "approved" | "pending" = isHead ? "approved" : "pending"
+
   const [open, setOpen] = useState(false)
   const [fileName, setFileName] = useState("")
   const [valid, setValid] = useState<NewSale[]>([])
@@ -138,7 +141,7 @@ export function SalesImport({ onDone }: { onDone: () => void }) {
           customer_id: customerId ?? null,
           quantity: q,
           amount: a,
-          approval_status: "approved",
+          approval_status: defaultStatus,
         })
         const key = [date, sku, cust, q, a].join("|")
         if (seen.has(key)) dup++
@@ -160,7 +163,11 @@ export function SalesImport({ onDone }: { onDone: () => void }) {
     const { error } = await supabase.from("sales_transactions").insert(valid)
     setBusy(false)
     if (error) return toast.error(friendlyError(error))
-    toast.success(`${valid.length} cashier POS sales records successfully imported and finalized.`)
+    toast.success(
+      isHead
+        ? `${valid.length} cashier POS sales records successfully imported and finalized.`
+        : `${valid.length} cashier POS sales records imported and queued for Daily Batch Approval by Department Head.`,
+    )
     window.dispatchEvent(new Event(APPROVALS_CHANGED))
     setOpen(false)
     reset()
