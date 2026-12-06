@@ -2,7 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom"
 import { AppLayout } from "@/components/layout/AppLayout"
 import PasswordGate from "@/components/layout/PasswordGate"
 import { Toaster } from "@/components/ui/sonner"
-import { AuthProvider } from "@/features/auth/AuthContext"
+import { AuthProvider, useAuth } from "@/features/auth/AuthContext"
 import LoginPage from "@/features/auth/LoginPage"
 import InventoryLayout from "@/features/inventory/InventoryLayout"
 import InventoryOverview from "@/features/inventory/InventoryOverview"
@@ -49,6 +49,20 @@ import SalesRefundsPage from "@/features/sales/SalesRefundsPage"
 
 installAuthAudit()
 
+function DepartmentIndex({
+  headRedirect,
+  overview,
+}: {
+  headRedirect: string
+  overview: React.ReactNode
+}) {
+  const { profile } = useAuth()
+  if (profile?.role === "department_head") {
+    return <Navigate to={headRedirect} replace />
+  }
+  return <>{overview}</>
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -71,7 +85,7 @@ export default function App() {
                 <Route path="/reports" element={<ReportsPage />} />
                 <Route element={<RequireAccess area="human_resources" />}>
                   <Route path="/hr" element={<HrLayout />}>
-                    <Route index element={<HrOverview />} />
+                    <Route index element={<DepartmentIndex headRedirect="/hr/employees" overview={<HrOverview />} />} />
                     <Route path="employees" element={<EmployeesPage />} />
                     <Route path="onboarding" element={<OnboardingPage />} />
                     <Route path="accounts" element={<AccountsPage />} />
@@ -80,14 +94,14 @@ export default function App() {
                 <Route element={<RequireAccess area="finance_accounting" />}>
                   <Route path="/finance" element={<FinanceLayout />}>
                     <Route path="approvals" element={<ApprovalsPage module="finance" />} />
-                    <Route index element={<FinanceOverview />} />
+                    <Route index element={<DepartmentIndex headRedirect="/finance/entries" overview={<FinanceOverview />} />} />
                     <Route path="entries" element={<EntriesPage />} />
                   </Route>
                 </Route>
                 <Route element={<RequireAccess area="inventory_warehouse" />}>
                   <Route path="/inventory" element={<InventoryLayout />}>
                     <Route path="approvals" element={<ApprovalsPage module="inventory" />} />
-                    <Route index element={<InventoryOverview />} />
+                    <Route index element={<DepartmentIndex headRedirect="/inventory/products" overview={<InventoryOverview />} />} />
                     <Route path="products" element={<ProductsPage />} />
                     <Route path="stock" element={<StockPage />} />
                     <Route path="movements" element={<MovementsPage />} />
@@ -97,7 +111,7 @@ export default function App() {
                 </Route>
                 <Route element={<RequireAccess area="sales_marketing" />}>
                   <Route path="/sales" element={<SalesLayout />}>
-                    <Route index element={<SalesOverview />} />
+                    <Route index element={<DepartmentIndex headRedirect="/sales/transactions" overview={<SalesOverview />} />} />
                     <Route path="approvals" element={<ApprovalsPage module="sales" />} />
                     <Route path="transactions" element={<TransactionsPage />} />
                     <Route path="refunds" element={<SalesRefundsPage />} />
@@ -108,7 +122,7 @@ export default function App() {
                 </Route>
                 <Route element={<RequireAccess area="customer_service" />}>
       <Route path="/customer-service" element={<CustomerServiceLayout />}>
-        <Route index element={<CustomerServiceOverview />} />
+        <Route index element={<DepartmentIndex headRedirect="/customer-service/complaints" overview={<CustomerServiceOverview />} />} />
         <Route path="complaints" element={<CaseTypePage key="complaint" kind="complaint" />} />
         <Route path="refunds" element={<CaseTypePage key="refund" kind="refund" />} />
         <Route path="inquiries" element={<CaseTypePage key="inquiry" kind="inquiry" />} />

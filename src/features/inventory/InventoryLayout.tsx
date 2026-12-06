@@ -15,12 +15,14 @@ const BASE_TABS = [
 
 export default function InventoryLayout() {
   const { profile } = useAuth()
+  const isHead = profile?.role === "department_head"
   // Department Heads decide on submissions; Admin can look at the queue.
-  const sees = profile?.role === "department_head" || profile?.role === "admin"
+  const sees = isHead || profile?.role === "admin"
   const pending = usePendingCount("inventory_movements", sees)
+  const filtered = isHead ? BASE_TABS.filter((t) => t.to !== "/inventory") : BASE_TABS
   const TABS = sees
-    ? [...BASE_TABS, { label: pending > 0 ? `Approvals (${pending})` : "Approvals", to: "/inventory/approvals" }]
-    : BASE_TABS
+    ? [...filtered, { label: pending > 0 ? `Approvals (${pending})` : "Approvals", to: "/inventory/approvals" }]
+    : filtered
   return (
     <>
       <PageHeader

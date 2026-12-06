@@ -15,12 +15,14 @@ const BASE_TABS = [
 
 export default function SalesLayout() {
   const { profile } = useAuth()
+  const isHead = profile?.role === "department_head"
   // Department Heads decide on submissions; Admin can look at the queue.
-  const sees = profile?.role === "department_head" || profile?.role === "admin"
+  const sees = isHead || profile?.role === "admin"
   const pending = usePendingCount("sales_transactions", sees)
+  const filtered = isHead ? BASE_TABS.filter((t) => t.to !== "/sales") : BASE_TABS
   const TABS = sees
-    ? [...BASE_TABS, { label: pending > 0 ? `Approvals (${pending})` : "Approvals", to: "/sales/approvals" }]
-    : BASE_TABS
+    ? [...filtered, { label: pending > 0 ? `Approvals (${pending})` : "Approvals", to: "/sales/approvals" }]
+    : filtered
   return (
     <>
       <PageHeader title="Sales and Marketing" description="Sales records, customers, promotions and marketing activities." />

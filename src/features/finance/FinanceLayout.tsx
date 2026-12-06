@@ -11,12 +11,14 @@ const BASE_TABS = [
 
 export default function FinanceLayout() {
   const { profile } = useAuth()
+  const isHead = profile?.role === "department_head"
   // Department Heads decide on submissions; Admin can look at the queue.
-  const sees = profile?.role === "department_head" || profile?.role === "admin"
+  const sees = isHead || profile?.role === "admin"
   const pending = usePendingCount("financial_entries", sees)
+  const filtered = isHead ? BASE_TABS.filter((t) => t.to !== "/finance") : BASE_TABS
   const TABS = sees
-    ? [...BASE_TABS, { label: pending > 0 ? `Approvals (${pending})` : "Approvals", to: "/finance/approvals" }]
-    : BASE_TABS
+    ? [...filtered, { label: pending > 0 ? `Approvals (${pending})` : "Approvals", to: "/finance/approvals" }]
+    : filtered
   return (
     <>
       <PageHeader title="Finance and Accounting" description="Revenue and expense entries and financial summaries." />
